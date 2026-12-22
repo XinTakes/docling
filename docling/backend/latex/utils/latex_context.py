@@ -65,12 +65,16 @@ def _build_context_db() -> Any:
     if not _PYLATEXENC_AVAILABLE:
         return None
     db = get_default_latex_context_db()
-    # pylatexenc knows tabular, tabular* and tabularx but not longtable, whose
-    # column specification would otherwise stay in the body and be read as the
-    # first cell of the table.
+    # pylatexenc does not know longtable, nor the optional position of tabular and
+    # tabular*. The column specification would then stay in the body and be read
+    # as the first cell of the table.
     db.add_context_category(
         "docling-tables",
-        environments=[EnvironmentSpec("longtable", "[{")],
+        environments=[
+            EnvironmentSpec("longtable", "[{"),
+            EnvironmentSpec("tabular", "[{"),
+            EnvironmentSpec("tabular*", "{[{"),
+        ],
         macros=[
             MacroSpec("multicolumn", "{{{"),
             MacroSpec("multirow", "[{[{[{"),
@@ -81,6 +85,12 @@ def _build_context_db() -> Any:
             MacroSpec("midrule", "["),
             MacroSpec("bottomrule", "["),
             MacroSpec("cmidrule", _CmidruleArgsParser()),
+            # Only rowcolor takes overhangs: a bracket after cellcolor is cell text.
+            MacroSpec("cellcolor", "[{"),
+            MacroSpec("rowcolor", "[{[["),
+            MacroSpec("rowcolors", "*[{{{"),
+            MacroSpec("arrayrulecolor", "[{"),
+            MacroSpec("doublerulesepcolor", "[{"),
         ],
         prepend=True,
     )
@@ -110,6 +120,19 @@ def _build_context_db() -> Any:
         ],
         prepend=True,
     )
+    # Register the label argument and consume the optional no-link star
+    # before the label on hyperref and cleveref references.
+    db.add_context_category(
+        "docling-references",
+        macros=[
+            MacroSpec("pageref", "*{"),
+            MacroSpec("autoref", "*{"),
+            MacroSpec("cref", "*{"),
+            MacroSpec("Cref", "*{"),
+            MacroSpec("vref", "*{"),
+        ],
+        prepend=True,
+    )
     db.add_context_category(
         "docling-metadata-and-bibliography",
         macros=[
@@ -131,6 +154,13 @@ def _build_context_db() -> Any:
             MacroSpec("newtheorem", "*{[{["),
         ],
         environments=[EnvironmentSpec("thebibliography", "{")],
+        prepend=True,
+    )
+    # pylatexenc misspells \paragraph as "pagagraph" and has no \part, so their
+    # titles would stay in the body and be read as text instead of headings.
+    db.add_context_category(
+        "docling-sectioning",
+        macros=[MacroSpec("part", "*[{"), MacroSpec("paragraph", "*[{")],
         prepend=True,
     )
     # pylatexenc does not know hyperref's \href[options]{URL}{text}, so its two

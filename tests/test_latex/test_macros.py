@@ -251,7 +251,13 @@ def test_latex_heading_levels():
     doc = backend.convert()
 
     headers = [t for t in doc.texts if t.label == DocItemLabel.SECTION_HEADER]
-    assert len(headers) >= 3
+    assert [h.text for h in headers] == [
+        "Part One",
+        "Chapter One",
+        "Section One",
+        "Subsection One",
+        "Subsubsection One",
+    ]
 
 
 def test_latex_section_heading_and_title_keep_inline_formulas():
@@ -1217,6 +1223,45 @@ def test_hspace_argument_does_not_leak():
     assert "0.2cm" not in all_text, f"hspace argument leaked into text: {all_text!r}"
     assert "Left text" in all_text
     assert "Right text" in all_text
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        (r"one\linebreak two", "one two"),
+        (r"one\newpage two", "one two"),
+        (r"one\clearpage two", "one two"),
+        (r"one\cleardoublepage two", "one two"),
+        (r"one\par two", "one two"),
+        (r"one\quad two", "one two"),
+        (r"one\qquad two", "one two"),
+        (r"one\enspace two", "one two"),
+        (r"one\hspace{1em}two", "one two"),
+        (r"one\hspace*{1em}two", "one two"),
+        (r"\unknownmacro{one\quad two}", "one two"),
+        (r"\unknownmacro{one\hspace{1em}two}", "one two"),
+        (r"one\pagebreak two", "onetwo"),
+        (r"one\medskip two", "onetwo"),
+        (r"one\bigskip two", "onetwo"),
+        (r"one\vspace{1cm}two", "onetwo"),
+        (r"one\noindent two", "onetwo"),
+    ],
+)
+def test_macros_between_words_keep_the_words_apart(body: str, expected: str):
+    """TeX spacing macros must not join the words on each side of them."""
+    latex_content = (
+        "\\documentclass{article}\n\\begin{document}\n" + body + "\n\\end{document}\n"
+    ).encode()
+    in_doc = InputDocument(
+        path_or_stream=BytesIO(latex_content),
+        format=InputFormat.LATEX,
+        backend=LatexDocumentBackend,
+        filename="test.tex",
+    )
+    backend = LatexDocumentBackend(in_doc=in_doc, path_or_stream=BytesIO(latex_content))
+    doc = backend.convert()
+
+    assert doc.export_to_markdown().strip() == expected
 
 
 def _convert_with_options(latex_content: bytes, options: LatexBackendOptions):
